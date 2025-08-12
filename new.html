@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rozvrh lektora – prototyp (intervaly)</title>
+    <style>
+      :root {
+        --bg: #f6f9ff; /* light blue background */
+        --panel: #ffffff;
+        --muted: #667085;
+        --text: #0f172a;
+        --primary: #2563eb; /* blue primary */
+        --primary-600: #1d4ed8;
+        --accent: #16a34a; /* osobně */
+        --accent-2: #0891b2; /* online */
+        --accent-3: #6366f1; /* po dohodě */
+        --danger: #dc2626;
+        --warning: #f59e0b;
+        --card: #eef4ff;
+        --ring: rgba(37, 99, 235, 0.45);
+        --radius: 12px; /* kompaktnější */
+        --shadow: 0 1px 3px rgba(2, 6, 23, 0.06),
+          0 8px 24px rgba(37, 99, 235, 0.08);
+        --shadow-hover: 0 2px 6px rgba(2, 6, 23, 0.08),
+          0 12px 28px rgba(37, 99, 235, 0.12);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.35 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu,
+          Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji",
+          "Segoe UI Emoji";
+      }
+      .app {
+        max-width: 980px;
+        margin: auto;
+        padding: 12px;
+      }
+
+      header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        margin: 6px 0 10px;
+      }
+      header h1 {
+        font-size: 20px;
+        margin: 0;
+        font-weight: 700;
+        color: #0b1220;
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+      }
+      button,
+      .btn {
+        background: #e6efff;
+        color: var(--text);
+        border: 1px solid #c7d2fe;
+        border-radius: 10px;
+        padding: 8px 12px;
+        cursor: pointer;
+        box-shadow: var(--shadow);
+        transition: 0.18s ease;
+      }
+      button:hover {
+        border-color: #93c5fd;
+        box-shadow: var(--shadow-hover);
+        transform: translateY(-1px);
+      }
+      .btn-primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: var(--primary-600);
+        border-color: var(--primary-600);
+      }
+      .btn-danger {
+        background: #fff;
+        border-color: #fecaca;
+        color: #b91c1c;
+      }
+      .btn-ghost {
+        background: transparent;
+        border-color: #c7d2fe;
+        color: #334155;
+      }
+
+      .day {
+        background: var(--panel);
+        border: 1px solid #e7eaf3;
+        border-radius: var(--radius);
+        padding: 6px 8px;
+        margin: 8px 0;
+        box-shadow: var(--shadow);
+      }
+      .day.is-empty {
+        padding: 4px 8px;
+        border-style: dashed;
+        opacity: 0.96;
+      }
+      .day-head {
+        display: grid;
+        grid-template-columns: 56px 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 4px 2px 2px;
+      }
+      .day-name {
+        font-weight: 800;
+        letter-spacing: 0.2px;
+        color: var(--primary);
+      }
+      .day-body {
+        padding: 4px 2px 8px;
+      }
+
+      .interval {
+        display: grid;
+        grid-template-columns: 148px 120px 1fr auto;
+        gap: 8px;
+        align-items: center;
+        background: var(--card);
+        border: 1px solid #c7d2fe;
+        border-radius: 10px;
+        padding: 6px 8px;
+        margin: 5px 0;
+        box-shadow: var(--shadow);
+        transition: 0.18s ease;
+      }
+      .interval:hover {
+        box-shadow: var(--shadow-hover);
+      }
+      .interval[data-source="fixed"] {
+        opacity: 0.97;
+        border-style: dashed;
+      }
+      .time {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .badges {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .badge {
+        font-size: 11px;
+        padding: 3px 7px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: #e0e7ff;
+        color: var(--primary);
+        box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.08) inset;
+      }
+      .badge.osobne {
+        background: rgba(16, 185, 129, 0.12);
+        border-color: rgba(16, 185, 129, 0.35);
+        color: #065f46;
+      }
+      .badge.online {
+        background: rgba(56, 189, 248, 0.14);
+        border-color: rgba(56, 189, 248, 0.45);
+        color: #075985;
+      }
+      .badge.fixed {
+        background: rgba(245, 158, 11, 0.12);
+        border-color: rgba(245, 158, 11, 0.45);
+        color: #92400e;
+      }
+      .badge.dohoda {
+        background: rgba(99, 102, 241, 0.14);
+        border-color: rgba(99, 102, 241, 0.45);
+        color: #3730a3;
+      }
+
+      .note {
+        color: var(--muted);
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row-actions {
+        display: flex;
+        gap: 6px;
+      }
+      .row-actions button {
+        padding: 5px 7px;
+      }
+
+      .add-inline {
+        margin: 2px 0 0;
+      }
+      .add-inline button {
+        width: 100%;
+      }
+
+      /* Inline editor */
+      .inline-editor {
+        background: #fff;
+        border: 1px solid #d1d5db;
+        grid-template-columns: 170px 1fr auto;
+      }
+      .inline-editor .time-inputs {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .inline-editor input[type="time"] {
+        min-width: 96px;
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .chip {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        border: 1px solid #d1d5db;
+        border-radius: 999px;
+        padding: 4px 8px;
+        background: #f8fafc;
+      }
+      .chip input {
+        accent-color: var(--primary);
+      }
+      .inline-note {
+        display: none;
+        margin-top: 6px;
+      }
+      .inline-editor .toggle-note {
+        font-size: 12px;
+        color: #475569;
+        text-decoration: underline;
+        cursor: pointer;
+        margin-left: 8px;
+      }
+      .inline-editor.show-note .inline-note {
+        display: block;
+      }
+
+      /* Responsive */
+      @media (max-width: 780px) {
+        .interval {
+          grid-template-columns: 128px 1fr auto;
+        }
+        .inline-editor {
+          grid-template-columns: 1fr;
+        }
+        .note {
+          display: none;
+        }
+      }
+      @media (max-width: 520px) {
+        header h1 {
+          font-size: 18px;
+        }
+        .interval {
+          grid-template-columns: 1fr auto;
+        }
+        .time {
+          font-weight: 700;
+        }
+        .badges {
+          justify-self: start;
+        }
+      }
+
+      /* Dialog (fallback) */
+      dialog {
+        border: none;
+        border-radius: 14px;
+        background: var(--panel);
+        color: var(--text);
+        padding: 0;
+        width: min(560px, 92vw);
+        box-shadow: var(--shadow-hover);
+      }
+      dialog::backdrop {
+        background: rgba(15, 23, 42, 0.35);
+      }
+      .dlg-header {
+        padding: 12px 14px;
+        border-bottom: 1px solid #ebeff6;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .dlg-body {
+        padding: 14px;
+        display: grid;
+        gap: 10px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .field {
+        display: grid;
+        gap: 5px;
+      }
+      label {
+        font-size: 12.5px;
+        color: #334155;
+        font-weight: 600;
+      }
+      input[type="time"],
+      select,
+      textarea {
+        background: #f8fafc;
+        color: var(--text);
+        border: 1px solid #d1d5db;
+        border-radius: 10px;
+        padding: 8px 10px;
+      }
+      input:focus,
+      select:focus,
+      textarea:focus {
+        outline: 2px solid var(--ring);
+        border-color: transparent;
+        box-shadow: var(--shadow);
+      }
+      textarea {
+        min-height: 78px;
+        resize: vertical;
+      }
+      .switches {
+        display: flex;
+        gap: 8px;
+      }
+      .switch {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        background: #f8fafc;
+        border: 1px solid #d1d5db;
+        border-radius: 10px;
+        padding: 6px 8px;
+        cursor: pointer;
+      }
+      .switch input {
+        accent-color: var(--primary);
+      }
+      .dlg-footer {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        padding: 12px 14px;
+        border-top: 1px solid #ebeff6;
+      }
+      .help {
+        font-size: 12px;
+        color: #667085;
+      }
+
+      /* Tiny toast */
+      .toast {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        background: #ffffff;
+        border: 1px solid #d1d5db;
+        color: var(--text);
+        padding: 9px 12px;
+        border-radius: 10px;
+        opacity: 0;
+        transform: translateY(10px);
+        transition: all 0.25s;
+        box-shadow: var(--shadow);
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <h1>Můj rozvrh</h1>
+        <div class="actions">
+          <button id="btnAdd" class="btn-primary">+ Přidat úsek</button>
+        </div>
+      </header>
+
+      <div id="days"></div>
+    </div>
+
+    <!-- Modální editor ponechán pro A/B test (není nutné používat) -->
+    <dialog id="dlg">
+      <form id="dlgForm" method="dialog">
+        <div class="dlg-header">
+          <strong id="dlgTitle">Přidat nový časový úsek</strong>
+          <button type="button" id="dlgClose" class="btn btn-ghost">
+            Zavřít
+          </button>
+        </div>
+        <div class="dlg-body">
+          <div class="grid">
+            <div class="field">
+              <label for="day">Den</label>
+              <select id="day" required></select>
+            </div>
+            <div class="field">
+              <label for="mode">Forma</label>
+              <div class="switches">
+                <label class="switch"
+                  ><input type="checkbox" id="inPerson" /> Osobně</label
+                >
+                <label class="switch"
+                  ><input type="checkbox" id="online" /> Online</label
+                >
+                <label class="switch"
+                  ><input type="checkbox" id="byAgreement" /> Po dohodě</label
+                >
+              </div>
+              <div class="help">
+                „Po dohodě“ je speciální volba a vylučuje ostatní.
+              </div>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="field">
+              <label for="start">Od</label>
+              <input id="start" type="time" step="900" required />
+            </div>
+            <div class="field">
+              <label for="end">Do</label>
+              <input id="end" type="time" step="900" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="note"
+              >Poznámka <span class="help">(volitelné)</span></label
+            >
+            <textarea
+              id="note"
+              placeholder="Např.: Je nutné končit přesně v 18:00…"
+            ></textarea>
+          </div>
+        </div>
+        <div class="dlg-footer">
+          <button type="button" class="btn btn-ghost" id="dlgCancel">
+            Zrušit
+          </button>
+          <button type="submit" class="btn-primary" id="dlgSubmit">
+            Přidat úsek
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast">Uloženo.</div>
+
+    <script>
+      (function () {
+        const DAYS = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
+        const daySelect = document.getElementById("day");
+        DAYS.forEach((d, i) => {
+          const o = document.createElement("option");
+          o.value = i + 1;
+          o.textContent = d;
+          daySelect.appendChild(o);
+        });
+
+        /** In-memory model **/
+        const state = {
+          intervals: [
+            // fixed lessons (read-only)
+            {
+              id: cid(),
+              dayOfWeek: 1,
+              start: "16:00",
+              end: "17:00",
+              modes: ["inPerson"],
+              note: "Pevná lekce: Kája",
+              source: "fixed",
+            },
+            {
+              id: cid(),
+              dayOfWeek: 1,
+              start: "20:00",
+              end: "22:00",
+              modes: ["online"],
+              source: "fixed",
+            },
+            {
+              id: cid(),
+              dayOfWeek: 2,
+              start: "14:00",
+              end: "16:00",
+              modes: ["inPerson"],
+              source: "fixed",
+            },
+            // user examples
+            {
+              id: cid(),
+              dayOfWeek: 7,
+              start: "16:00",
+              end: "18:00",
+              modes: ["online"],
+              note: "Je nutné končit v 18:00",
+              source: "user",
+            },
+          ],
+        };
+
+        // track inline editor state
+        let inline = { open: false, mode: "create", day: null, targetId: null };
+
+        const daysEl = document.getElementById("days");
+        function render() {
+          daysEl.innerHTML = "";
+          for (let i = 1; i <= 7; i++) {
+            const wrapper = document.createElement("section");
+            wrapper.className = "day";
+            wrapper.innerHTML = `
+        <div class="day-head">
+          <div class="day-name">${DAYS[i - 1]}</div>
+          <div class="help">&nbsp;</div>
+          <div class="add-inline"><button class="btn" data-add-day="${i}">+ Přidat nový čas</button></div>
+        </div>
+        <div class="day-body" data-day-body="${i}"></div>
+      `;
+            daysEl.appendChild(wrapper);
+
+            const body = wrapper.querySelector("[data-day-body]");
+            const items = state.intervals
+              .filter((x) => x.dayOfWeek === i)
+              .sort((a, b) => a.start.localeCompare(b.start));
+
+            if (!items.length) {
+              wrapper.classList.add("is-empty"); // kompaktní prázdný den
+            }
+
+            // Inline editor pro "create" se vykreslí na začátek daného dne
+            if (inline.open && inline.day === i && inline.mode === "create") {
+              body.appendChild(buildInlineEditor({ day: i }));
+            }
+
+            for (const it of items) {
+              if (
+                inline.open &&
+                inline.mode === "edit" &&
+                inline.targetId === it.id
+              ) {
+                body.appendChild(buildInlineEditor({ day: i, fill: it }));
+                continue;
+              }
+              const row = document.createElement("div");
+              row.className = "interval";
+              row.dataset.id = it.id;
+              row.dataset.source = it.source || "user";
+              row.innerHTML = `
+          <div class="time">${it.start} – ${it.end}</div>
+          <div class="badges">
+            ${
+              it.modes.includes("inPerson")
+                ? '<span class="badge osobne">osobně</span>'
+                : ""
+            }
+            ${
+              it.modes.includes("online")
+                ? '<span class="badge online">online</span>'
+                : ""
+            }
+            ${
+              it.modes.includes("byAgreement")
+                ? '<span class="badge dohada">po dohodě</span>'
+                : ""
+            }
+            ${
+              it.source === "fixed"
+                ? '<span class="badge fixed">pevná</span>'
+                : ""
+            }
+          </div>
+          <div class="note" title="${it.note || ""}">${it.note || ""}</div>
+          <div class="row-actions">
+            ${
+              it.source === "fixed"
+                ? ""
+                : `<button class="btn" data-edit="${it.id}" title="Upravit">✎</button>
+            <button class="btn btn-danger" data-del="${it.id}" title="Smazat">✖</button>`
+            }
+          </div>
+        `;
+              body.appendChild(row);
+            }
+          }
+        }
+
+        // Build inline editor element
+        function buildInlineEditor({ day, fill }) {
+          const el = document.createElement("div");
+          el.className = "interval inline-editor";
+          el.innerHTML = `
+      <div class="time time-inputs">
+        <input type="time" step="900" data-start value="${
+          fill ? fill.start : "16:00"
+        }" />
+        <span>–</span>
+        <input type="time" step="900" data-end value="${
+          fill ? fill.end : "18:00"
+        }" />
+      </div>
+      <div>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" data-inperson ${
+            fill && fill.modes.includes("inPerson") ? "checked" : ""
+          }/> Osobně</label>
+          <label class="chip"><input type="checkbox" data-online ${
+            fill && fill.modes.includes("online") ? "checked" : ""
+          }/> Online</label>
+          <label class="chip"><input type="checkbox" data-agreement ${
+            fill && fill.modes.includes("byAgreement") ? "checked" : ""
+          }/> Po dohodě</label>
+          <span class="toggle-note">+ poznámka</span>
+        </div>
+        <div class="inline-note"><input type="text" data-note placeholder="Poznámka (volitelné)" value="${
+          fill && fill.note ? escapeHtml(fill.note) : ""
+        }"/></div>
+      </div>
+      <div class="row-actions">
+        <button class="btn-primary" data-save>Uložit</button>
+        <button class="btn btn-ghost" data-cancel>Zrušit</button>
+      </div>
+    `;
+
+          // behavior: Po dohodě vylučuje ostatní
+          const chkIn = el.querySelector("[data-inperson]");
+          const chkOn = el.querySelector("[data-online]");
+          const chkAg = el.querySelector("[data-agreement]");
+          const syncAgreement = () => {
+            if (chkAg.checked) {
+              chkIn.checked = false;
+              chkOn.checked = false;
+              chkIn.disabled = true;
+              chkOn.disabled = true;
+            } else {
+              chkIn.disabled = false;
+              chkOn.disabled = false;
+            }
+          };
+          chkAg.addEventListener("change", syncAgreement);
+          chkIn.addEventListener("change", () => {
+            if (chkIn.checked || chkOn.checked) chkAg.checked = false;
+            syncAgreement();
+          });
+          chkOn.addEventListener("change", () => {
+            if (chkIn.checked || chkOn.checked) chkAg.checked = false;
+            syncAgreement();
+          });
+          syncAgreement();
+
+          el.querySelector(".toggle-note").addEventListener("click", () => {
+            el.classList.toggle("show-note");
+          });
+
+          // handlers
+          el.querySelector("[data-save]").addEventListener("click", () => {
+            const start = round15(el.querySelector("[data-start]").value);
+            const end = round15(el.querySelector("[data-end]").value);
+            if (toMinutes(end) <= toMinutes(start))
+              return toast("Konec musí být po začátku.");
+            const modes = [];
+            if (chkAg.checked) modes.push("byAgreement");
+            if (chkIn.checked) modes.push("inPerson");
+            if (chkOn.checked) modes.push("online");
+            if (modes.length === 0)
+              return toast("Vyber formu (osobně/online/po dohodě).");
+            const note = el.querySelector("[data-note]")?.value?.trim() || "";
+
+            const payload = {
+              id: fill ? fill.id : cid(),
+              dayOfWeek: day,
+              start,
+              end,
+              modes,
+              note,
+              source: "user",
+            };
+            if (overlapsFixed(payload))
+              return toast("Kolize s pevnou lekcí v daném dni.");
+
+            if (fill) {
+              const idx = state.intervals.findIndex((x) => x.id === fill.id);
+              if (idx > -1)
+                state.intervals[idx] = { ...state.intervals[idx], ...payload };
+            } else {
+              state.intervals.push(payload);
+            }
+            mergeOverlaps(day);
+            inline = { open: false, mode: "create", day: null, targetId: null };
+            render();
+            toast("Uloženo.");
+          });
+          el.querySelector("[data-cancel]").addEventListener("click", () => {
+            inline = { open: false, mode: "create", day: null, targetId: null };
+            render();
+          });
+          return el;
+        }
+
+        // Utilities
+        function cid() {
+          return "id-" + Math.random().toString(36).slice(2, 9);
+        }
+        function toMinutes(t) {
+          const [h, m] = t.split(":").map(Number);
+          return h * 60 + m;
+        }
+        function toHHMM(min) {
+          const h = Math.floor(min / 60)
+            .toString()
+            .padStart(2, "0");
+          const m = (min % 60).toString().padStart(2, "0");
+          return `${h}:${m}`;
+        }
+        function round15(value) {
+          const m = toMinutes(value);
+          const r = Math.round(m / 15) * 15;
+          return toHHMM(r);
+        }
+
+        // Dialog refs (fallback editor)
+        const dlg = document.getElementById("dlg");
+        const dlgTitle = document.getElementById("dlgTitle");
+        const startInp = document.getElementById("start");
+        const endInp = document.getElementById("end");
+        const noteInp = document.getElementById("note");
+        const inPerson = document.getElementById("inPerson");
+        const online = document.getElementById("online");
+        const byAgreement = document.getElementById("byAgreement");
+        const dlgSubmit = document.getElementById("dlgSubmit");
+        let editingId = null;
+
+        // Add handlers
+        document.getElementById("btnAdd").addEventListener("click", () => {
+          inline = {
+            open: true,
+            mode: "create",
+            day: new Date().getDay() || 7,
+            targetId: null,
+          };
+          render();
+        });
+        daysEl.addEventListener("click", (e) => {
+          const addDay = e.target.closest("[data-add-day]");
+          if (addDay) {
+            inline = {
+              open: true,
+              mode: "create",
+              day: Number(addDay.dataset.addDay),
+              targetId: null,
+            };
+            render();
+          }
+          const editBtn = e.target.closest("[data-edit]");
+          if (editBtn) {
+            inline = {
+              open: true,
+              mode: "edit",
+              day: null,
+              targetId: editBtn.dataset.edit,
+            };
+            render();
+          }
+          const delBtn = e.target.closest("[data-del]");
+          if (delBtn) {
+            removeInterval(delBtn.dataset.del);
+          }
+        });
+
+        // Modal helpers (optional)
+        function openDialog(pref = {}) {
+          dlgTitle.textContent = editingId
+            ? "Upravit časový úsek"
+            : "Přidat nový časový úsek";
+          daySelect.value = pref.day || new Date().getDay() || 7;
+          startInp.value = pref.start || "16:00";
+          endInp.value = pref.end || "18:00";
+          noteInp.value = pref.note || "";
+          inPerson.checked = !!pref.inPerson;
+          online.checked = !!pref.online;
+          byAgreement.checked = !!pref.byAgreement;
+          dlgSubmit.textContent = editingId ? "Uložit změny" : "Přidat úsek";
+          if (typeof dlg.showModal === "function") dlg.showModal();
+          else alert("Dialog not supported in this browser");
+        }
+        document.getElementById("dlgClose").onclick = () => dlg.close();
+        document.getElementById("dlgCancel").onclick = () => dlg.close();
+
+        function removeInterval(id) {
+          const it = state.intervals.find((x) => x.id === id);
+          if (!it) return;
+          if (
+            !confirm(
+              `Odebrat úsek ${it.start}–${it.end} v ${DAYS[it.dayOfWeek - 1]}?`
+            )
+          )
+            return;
+          state.intervals = state.intervals.filter((x) => x.id !== id);
+          render();
+          toast("Úsek odstraněn.");
+        }
+
+        function overlaps(a, b) {
+          return (
+            a.dayOfWeek === b.dayOfWeek &&
+            toMinutes(a.start) < toMinutes(b.end) &&
+            toMinutes(b.start) < toMinutes(a.end)
+          );
+        }
+        function overlapsFixed(candidate) {
+          return state.intervals.some(
+            (x) => x.source === "fixed" && overlaps(candidate, x)
+          );
+        }
+        function mergeOverlaps(day) {
+          const items = state.intervals
+            .filter((x) => x.dayOfWeek === day && x.source === "user")
+            .sort((a, b) => a.start.localeCompare(b.start));
+          if (items.length < 2) return;
+          const merged = [];
+          for (const cur of items) {
+            const last = merged[merged.length - 1];
+            if (!last) {
+              merged.push({ ...cur });
+              continue;
+            }
+            if (toMinutes(cur.start) <= toMinutes(last.end)) {
+              last.start = toHHMM(
+                Math.min(toMinutes(last.start), toMinutes(cur.start))
+              );
+              last.end = toHHMM(
+                Math.max(toMinutes(last.end), toMinutes(cur.end))
+              );
+              last.modes = Array.from(new Set([...last.modes, ...cur.modes]));
+              last.note = [last.note, cur.note].filter(Boolean).join(" | ");
+              state.intervals = state.intervals.filter((x) => x.id !== cur.id);
+            } else {
+              merged.push({ ...cur });
+            }
+          }
+        }
+
+        function escapeHtml(s) {
+          return s.replace(
+            /[&<>"']/g,
+            (m) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              }[m])
+          );
+        }
+
+        const toastEl = document.getElementById("toast");
+        let tHandle = null;
+        function toast(msg) {
+          toastEl.textContent = msg;
+          toastEl.classList.add("show");
+          clearTimeout(tHandle);
+          tHandle = setTimeout(() => toastEl.classList.remove("show"), 1700);
+        }
+
+        render();
+      })();
+    </script>
+  </body>
+</html>
