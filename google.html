@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Týdenní rozvrh – Google Calendar styl</title>
+<style>
+:root{
+  --bg:#f6f9ff;
+  --panel:#ffffff;
+  --ink:#0f172a;
+  --muted:#6b7280;
+  --primary:#2563eb;
+  --primary-600:#1d4ed8;
+  --accent:#16a34a;      /* osobně */
+  --accent-2:#0891b2;    /* online */
+  --accent-3:#6366f1;    /* po dohodě */
+  --fixed:#f59e0b;       /* pevná */
+  --grid:#e5e7eb;
+  --shadow:0 1px 2px rgba(2,6,23,.05), 0 10px 28px rgba(37,99,235,.10);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.35 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial}
+
+.wrapper{max-width:1100px;margin:auto;padding:12px}
+header{display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}
+header h1{margin:0;font-size:20px}
+.controls{display:flex;gap:8px}
+.btn{border:1px solid #c7d2fe;background:#e6efff;border-radius:10px;padding:7px 10px;cursor:pointer}
+.btn-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+
+.legend{display:flex;gap:10px;align-items:center;color:#475569;margin:6px 0 10px}
+.legend .swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+
+/* Grid */
+.calendar{display:grid;grid-template-columns:60px repeat(7,1fr);gap:10px}
+.times{position:relative}
+.daycol{position:relative;background:var(--panel);border:1px solid #e7eaf3;border-radius:12px;overflow:hidden}
+.dayhead{position:sticky;top:0;background:linear-gradient(#fff, #fffefc);border-bottom:1px solid var(--grid);padding:8px 10px;font-weight:700;color:var(--primary);z-index:2}
+
+/* Timeline */
+:root{--start:480; --end:1320; --px:1;} /* 08:00–22:00, 1px/min → 840px height */
+.colwrap{position:relative;height:calc((var(--end) - var(--start)) * var(--px));}
+.hour{position:absolute;left:0;right:0;height:60px;border-top:1px dashed var(--grid)}
+.hour:nth-child(odd){background:rgba(37,99,235,.02)}
+.time-label{position:absolute;right:6px;top:-8px;font-size:12px;color:#64748b}
+
+/* Event blocks */
+.block{position:absolute;left:6px;right:6px;border-radius:8px;padding:6px 8px;color:#0b1220;box-shadow:var(--shadow);border:1px solid rgba(0,0,0,.05)}
+.block .title{font-weight:700;font-size:12.5px}
+.block .meta{font-size:12px;opacity:.85}
+.block.osobne{background:rgba(22,163,74,.12);border-color:rgba(22,163,74,.35)}
+.block.online{background:rgba(8,145,178,.12);border-color:rgba(8,145,178,.35)}
+.block.dohoda{background:rgba(99,102,241,.12);border-color:rgba(99,102,241,.45)}
+.block.fixed{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45)}
+
+/* Selection */
+.sel{position:absolute;left:3px;right:3px;background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.45);border-radius:8px;pointer-events:none}
+
+/* Inline bubble editor */
+.bubble{position:absolute;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:var(--shadow);padding:8px;z-index:5;width:240px}
+.bubble h4{margin:0 0 6px 0;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.row input[type=time]{padding:6px 8px;border:1px solid #d1d5db;border-radius:8px;background:#f8fafc}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:flex;gap:6px;align-items:center;border:1px solid #d1d5db;border-radius:999px;padding:4px 8px;background:#f8fafc}
+.chip input{accent-color:var(--primary)}
+.bubble .actions{display:flex;gap:6px;justify-content:flex-end}
+
+/* Mobile */
+@media (max-width:880px){
+  .calendar{grid-template-columns:40px repeat(7,1fr);gap:6px}
+  .dayhead{font-size:13px;padding:6px}
+  .block{padding:5px 6px}
+}
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <header>
+    <h1>Týdenní rozvrh</h1>
+    <div class="controls">
+      <button class="btn" id="todayBtn">Dnes</button>
+      <button class="btn" id="addBtn">+ Nový úsek</button>
+    </div>
+  </header>
+
+  <div class="legend">
+    <span><span class="swatch" style="background:rgba(22,163,74,.5)"></span>osobně</span>
+    <span><span class="swatch" style="background:rgba(8,145,178,.5)"></span>online</span>
+    <span><span class="swatch" style="background:rgba(99,102,241,.5)"></span>po dohodě</span>
+    <span><span class="swatch" style="background:rgba(245,158,11,.6)"></span>pevná lekce</span>
+  </div>
+
+  <div class="calendar" id="cal"></div>
+</div>
+
+<script>
+(function(){
+  // Constants
+  const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
+  const START = 8*60;  // 08:00
+  const END   = 22*60; // 22:00
+  const PX_PER_MIN = 1; // 1 px per minute (840px column)
+
+  // State
+  const state = {
+    intervals: [
+      { id:c(), day:1, s:16*60, e:17*60, modes:['in_person'], note:'Kája', source:'fixed' },
+      { id:c(), day:1, s:20*60, e:22*60, modes:['online'], source:'fixed' },
+      { id:c(), day:2, s:14*60, e:16*60, modes:['in_person'], source:'fixed' },
+      { id:c(), day:7, s:16*60, e:18*60, modes:['online'], note:'končit v 18:00', source:'user' },
+    ]
+  };
+
+  const cal = document.getElementById('cal');
+
+  // Render grid
+  function render(){
+    cal.innerHTML = '';
+    // time col
+    const times = document.createElement('div');
+    times.className = 'times';
+    const tcwrap = document.createElement('div');
+    tcwrap.className = 'colwrap';
+    tcwrap.style.height = (END-START)*PX_PER_MIN + 'px';
+    for(let m=START; m<=END; m+=60){
+      const h = document.createElement('div'); h.className='hour';
+      h.style.top = (m-START)*PX_PER_MIN + 'px';
+      const label = document.createElement('div'); label.className='time-label'; label.textContent = mm2hhmm(m);
+      h.appendChild(label); tcwrap.appendChild(h);
+    }
+    times.appendChild(tcwrap); cal.appendChild(times);
+
+    for(let d=1; d<=7; d++){
+      const col = document.createElement('div');
+      col.className = 'daycol';
+      col.dataset.day = d;
+      col.innerHTML = `<div class="dayhead">${DAYS[d-1]}</div>`;
+      const wrap = document.createElement('div'); wrap.className='colwrap'; wrap.style.height = (END-START)*PX_PER_MIN + 'px';
+      col.appendChild(wrap);
+      cal.appendChild(col);
+
+      // background hours
+      for(let m=START; m<=END; m+=60){
+        const h = document.createElement('div'); h.className='hour'; h.style.top = (m-START)*PX_PER_MIN + 'px'; wrap.appendChild(h);
+      }
+
+      // day blocks
+      const items = state.intervals.filter(x=>x.day===d).sort((a,b)=>a.s-b.s);
+      for(const it of items){
+        wrap.appendChild(blockEl(it));
+      }
+
+      // selection handlers
+      attachSelection(col, wrap, d);
+    }
+  }
+
+  function blockEl(it){
+    const el = document.createElement('div');
+    el.className = 'block ' + klass(it);
+    el.style.top = (it.s-START)*PX_PER_MIN + 'px';
+    el.style.height = Math.max(18, (it.e-it.s)*PX_PER_MIN) + 'px';
+    el.innerHTML = `<div class="title">${title(it)}</div><div class="meta">${mm2hhmm(it.s)} – ${mm2hhmm(it.e)}${it.note? ' · '+escape(it.note):''}</div>`;
+    el.title = `${mm2hhmm(it.s)}–${mm2hhmm(it.e)}`;
+    // pop actions
+    el.addEventListener('click', (ev)=>{
+      ev.stopPropagation();
+      openBubble(ev.clientX, ev.clientY, it);
+    });
+    return el;
+  }
+  function klass(it){
+    if(it.source==='fixed') return 'fixed';
+    if(it.modes.includes('by_agreement')) return 'dohoda';
+    if(it.modes.includes('in_person') && it.modes.includes('online')) return 'online';
+    if(it.modes.includes('in_person')) return 'osobne';
+    if(it.modes.includes('online')) return 'online';
+    return 'osobne';
+  }
+  function title(it){
+    if(it.source==='fixed') return 'Pevná lekce';
+    if(it.modes.includes('by_agreement')) return 'Po dohodě';
+    if(it.modes.includes('in_person') && it.modes.includes('online')) return 'Osobně/Online';
+    if(it.modes.includes('in_person')) return 'Osobně';
+    if(it.modes.includes('online')) return 'Online';
+    return 'Dostupnost';
+  }
+
+  // Selection + bubble editor
+  let selEl=null, startY=null;
+  function attachSelection(col, wrap, day){
+    wrap.onmousedown = (e)=>{
+      if(e.button!==0) return; // only left click
+      startY = e.offsetY; selEl = document.createElement('div'); selEl.className='sel';
+      selEl.style.top = startY + 'px'; selEl.style.height = '1px'; wrap.appendChild(selEl);
+      const onMove = (ev)=>{ const y = clamp(ev.offsetY,0,wrap.clientHeight); selEl.style.height = Math.abs(y-startY)+'px'; selEl.style.top = Math.min(y,startY)+'px'; };
+      const onUp = (ev)=>{
+        wrap.removeEventListener('mousemove', onMove); wrap.removeEventListener('mouseup', onUp);
+        const endY = clamp(ev.offsetY, 0, wrap.clientHeight);
+        const top = Math.min(startY,endY); const bottom = Math.max(startY,endY);
+        const s = START + Math.round(top/PX_PER_MIN/15)*15;   // round to 15m
+        const eMin = START + Math.round(bottom/PX_PER_MIN/15)*15;
+        if(eMin<=s){ selEl.remove(); selEl=null; return; }
+        openBubble(e.pageX, e.pageY, { day, s, e:eMin, modes:['in_person'], source:'user' }, selEl);
+      };
+      wrap.addEventListener('mousemove', onMove);
+      wrap.addEventListener('mouseup', onUp, {once:true});
+    };
+  }
+
+  // Bubble editor
+  let bubble=null;
+  function openBubble(pageX, pageY, draft, attachedSel){
+    closeBubble();
+    bubble = document.createElement('div'); bubble.className='bubble';
+    bubble.innerHTML = `
+      <h4>${draft.id? 'Upravit úsek' : 'Nový úsek'} – ${DAYS[draft.day-1]}</h4>
+      <div class="row">
+        <input type="time" step="900" id="bStart" value="${mm2hhmm(draft.s)}"/>
+        <span>–</span>
+        <input type="time" step="900" id="bEnd" value="${mm2hhmm(draft.e)}"/>
+      </div>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" id="bIn" ${has(draft,'in_person')?'checked':''}/> Osobně</label>
+        <label class="chip"><input type="checkbox" id="bOn" ${has(draft,'online')?'checked':''}/> Online</label>
+        <label class="chip"><input type="checkbox" id="bAg" ${has(draft,'by_agreement')?'checked':''}/> Po dohodě</label>
+      </div>
+      <div class="row actions">
+        ${draft.id? '<button class="btn" id="delBtn">Smazat</button>' : ''}
+        <button class="btn" id="cancelBtn">Zrušit</button>
+        <button class="btn btn-primary" id="saveBtn">Uložit</button>
+      </div>`;
+    document.body.appendChild(bubble);
+    positionBubble(bubble, pageX, pageY);
+
+    const bIn = bubble.querySelector('#bIn');
+    const bOn = bubble.querySelector('#bOn');
+    const bAg = bubble.querySelector('#bAg');
+    const tie=()=>{ if(bAg.checked){ bIn.checked=false; bOn.checked=false; bIn.disabled=bOn.disabled=true; } else { bIn.disabled=bOn.disabled=false; } };
+    [bIn,bOn,bAg].forEach(el=>el.addEventListener('change', tie)); tie();
+
+    bubble.querySelector('#cancelBtn').onclick = ()=>{ attachedSel?.remove(); closeBubble(); };
+    if(draft.id){ bubble.querySelector('#delBtn').onclick = ()=>{ delInterval(draft.id); attachedSel?.remove(); closeBubble(); toast('Úsek smazán'); }; }
+    bubble.querySelector('#saveBtn').onclick = ()=>{
+      const s = hhmm2mm(document.getElementById('bStart').value);
+      const e = hhmm2mm(document.getElementById('bEnd').value);
+      if(e<=s) return toast('Konec musí být po začátku.');
+      const modes=[]; if(bAg.checked) modes.push('by_agreement'); if(bIn.checked) modes.push('in_person'); if(bOn.checked) modes.push('online');
+      if(!modes.length) return toast('Zvol formu (osobně/online/po dohodě).');
+      const payload = { id: draft.id || c(), day: draft.day, s, e, modes, source:'user' };
+      if(overlapsFixed(payload)) return toast('Kolize s pevnou lekcí.');
+      if(draft.id){ const idx = state.intervals.findIndex(x=>x.id===draft.id); if(idx>-1) state.intervals[idx] = payload; }
+      else state.intervals.push(payload);
+      mergeOverlaps(payload.day);
+      attachedSel?.remove(); closeBubble(); render(); toast('Uloženo.');
+    };
+  }
+  function closeBubble(){ if(bubble){ bubble.remove(); bubble=null; } }
+  function positionBubble(el, x, y){ el.style.left = Math.min(window.innerWidth-260, x+10) + 'px'; el.style.top = Math.max(10, y-10) + 'px'; }
+
+  // Data utils
+  function c(){ return 'id-'+Math.random().toString(36).slice(2,9); }
+  function mm2hhmm(m){ const h=(''+Math.floor(m/60)).padStart(2,'0'); const mi=(''+(m%60)).padStart(2,'0'); return `${h}:${mi}`; }
+  function hhmm2mm(v){ const [h,mi]=v.split(':').map(Number); return h*60+mi; }
+  function has(draft, mode){ return draft.modes && draft.modes.includes(mode); }
+  function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+  function escape(s){ return s.replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m])); }
+
+  function delInterval(id){ state.intervals = state.intervals.filter(x=>x.id!==id); render(); }
+  function overlaps(a,b){ return a.day===b.day && a.s < b.e && b.s < a.e; }
+  function overlapsFixed(cand){ return state.intervals.some(x=>x.source==='fixed' && overlaps(cand,x)); }
+  function mergeOverlaps(day){
+    const items = state.intervals.filter(x=>x.day===day && x.source==='user').sort((a,b)=>a.s-b.s);
+    if(items.length<2) return;
+    const merged=[items[0]];
+    for(let i=1;i<items.length;i++){
+      const last = merged[merged.length-1];
+      const cur = items[i];
+      if(cur.s <= last.e){
+        last.e = Math.max(last.e, cur.e);
+        last.modes = Array.from(new Set([...(last.modes||[]), ...(cur.modes||[])]));
+        state.intervals = state.intervals.filter(x=>x.id!==cur.id);
+      } else {
+        merged.push(cur);
+      }
+    }
+  }
+
+  // Global buttons
+  document.getElementById('addBtn').onclick = ()=>{
+    // open a centered bubble for today at 16–18
+    openBubble(window.innerWidth/2-120, 120, { day:(new Date().getDay()||7), s:16*60, e:18*60, modes:['in_person'] });
+  };
+  document.addEventListener('click', (e)=>{ if(bubble && !bubble.contains(e.target)) closeBubble(); });
+
+  render();
+})();
+</script>
+</body>
+</html>
